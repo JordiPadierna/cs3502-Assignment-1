@@ -1,30 +1,32 @@
 #include <stdio.h>
-#include <unistd.h>
-#include <signal.h>
 #include <stdlib.h>
+#include <unistd.h>
+#include <getopt.h>
+#include <signal.h>
+#include <string.h>
 
-volatile sig_atomic_t running = 1;  // Flag for graceful shutdown
-volatile sig_atomic_t print_stats = 0; // Flag for SIGUSR1
 
-int lines = 0;
-int chars = 0;
+volatile sig_atomic_t shutdown_flag = 0;
+long line_count = 0;
+long char_count = 0;
 
-// Handle Ctrl+C
+
 void handle_sigint(int sig) {
-    running = 0;
+    shutdown_flag = 1;
 }
 
-// Handle SIGUSR1
 void handle_sigusr1(int sig) {
-    print_stats = 1;
+    fprintf(stderr, "\n[SIGUSR1] Current Stats: %ld lines, %ld chars\n", line_count, char_count);
 }
 
-int main() {
-    char c;
+int main(int argc, char *argv[]) {
+    int opt;
+    int max_lines = -1;
+    int verbose = 0;
+    char buffer[4096];
 
-    // Set up signal handlers
+
     struct sigaction sa_int, sa_usr1;
-
     sa_int.sa_handler = handle_sigint;
     sigemptyset(&sa_int.sa_mask);
     sa_int.sa_flags = 0;
@@ -35,21 +37,44 @@ int main() {
     sa_usr1.sa_flags = 0;
     sigaction(SIGUSR1, &sa_usr1, NULL);
 
-    // Read stdin until EOF or SIGINT
-    while (running && read(STDIN_FILENO, &c, 1) > 0) {
-        chars++;
-        if (c == '\n') lines++;
 
-        // Check if SIGUSR1 requested
-        if (print_stats) {
-            fprintf(stderr, "Status requested: Lines=%d, Characters=%d\n", lines, chars);
-            print_stats = 0;
+    while ((opt = getopt(argc, argv, "n:v")) != -1) {
+        switch (opt) {
+            case 'n':
+                max_lines = atoi(optarg);
+                break;
+            case 'v':
+                verbose = 1;
+                break;
+            default:
+                fprintf(stderr, "Usage: %s [-n max] [-v]\n", argv[0]);
+                exit(1);
         }
     }
 
-    // Final stats before exit
-    fprintf(stderr, "Final count: Lines=%d, Characters=%d\n", lines, chars);
+
+    while (!shutdown_flag && fgets(buffer, sizeof(buffer), stdin)) {
+        line_count++;
+        char_count += strlen(buffer);
+
+        if (verbose) {
+   
+            fprintf(stderr, "%s", buffer); 
+        }
+
+        if (max_lines > 0 && line_count >= max_lines) {
+            break;
+        }
+    }
+
+
+    fprintf(stderr, "\n--- Final Statistics ---\n");
+    fprintf(stderr, "Total Lines: %ld\n", line_count);
+    fprintf(stderr, "Total Chars: %ld\n", char_count);
+
+    if (shutdown_flag) {
+        fprintf(stderr, "Process terminated gracefully via SIGINT.\n");
+    }
 
     return 0;
 }
-
