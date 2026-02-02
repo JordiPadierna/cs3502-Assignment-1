@@ -65,6 +65,7 @@ int main(int argc, char *argv[]) {
         if (max_lines > 0 && line_count >= max_lines) {
             break;
         }
+usleep(1000);
     }
 
 
